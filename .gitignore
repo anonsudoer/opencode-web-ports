@@ -1,0 +1,9 @@
+node_modules/
+frontend/
+.env
+.env.*
+settings.json
+*.tgz
+*.tar.gz
+test-results/
+dist/

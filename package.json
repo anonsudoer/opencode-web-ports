@@ -1,0 +1,35 @@
+{
+  "name": "opencode-web-ports",
+  "version": "0.1.0-alpha.5",
+  "description": "Loopback-only ports launcher and Web companion for OpenCode 2.2.7",
+  "license": "MIT",
+  "repository": "github:anonsudoer/opencode-web-ports",
+  "engines": {
+    "node": ">=24"
+  },
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/server/main.mjs",
+    "test": "node --test test/*.test.mjs",
+    "build:frontend": "node scripts/build-frontend.mjs",
+    "test:sandbox": "test/sandbox/run.sh",
+    "format": "prettier --write .",
+    "check": "prettier --check . && test/sandbox/run.sh",
+    "build:frontend:sandbox": "scripts/build-sandbox/run.sh",
+    "test:e2e": "test/e2e/run.sh",
+    "pack": "scripts/pack.sh"
+  },
+  "dependencies": {
+    "http-proxy": "1.18.1"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.0",
+    "prettier": "3.6.2",
+    "ws": "^8.23.0"
+  },
+  "prettier": {
+    "semi": false,
+    "printWidth": 120
+  }
+}

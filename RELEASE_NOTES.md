@@ -1,0 +1,33 @@
+# 0.1.0-alpha.5
+
+- First public release: install with one `curl … | bash` command; no GitHub account or `gh` is needed.
+- The installer downloads releases from the public repository over HTTPS and keeps the same checksum and archive checks.
+- Docs and security reporting updated for a public project; CI runs formatting and the full test suite.
+
+# 0.1.0-alpha.4
+
+- New installs explicitly default to allowed range `1-65535`, with Restricted mode unchanged.
+- Existing configuration, saved allowlists and explicit empty/narrow overrides are preserved; reserved ports stay blocked.
+- Document the broad default's access to local HTTP admin interfaces and how to narrow it.
+
+# 0.1.0-alpha.3
+
+- Recover unreachable backend URLs from the original installer through verified service discovery, without manual port edits.
+- Preserve original configuration lines and other settings, keep a private backup, and restore the old config if startup fails.
+- Keep healthy fixed upstreams and managed-install overrides unchanged; unavailable discovery fails before stopping anything.
+
+# 0.1.0-alpha.2
+
+- One-command install/upgrade starts a systemd user service, discovers the running backend without assuming a port,
+  follows backend port changes, and prints pairing instructions. Default companion-port conflicts select a free port;
+  no tmux is needed. Old connections and app links are revoked when the backend address changes.
+- Upgrades preserve configuration and restore the previous app on startup failure. One-command uninstall checks
+  ownership, stops only the companion, and keeps settings. Missing systemd fails before installation.
+- Readiness and pairing have deadlines; OpenCode itself and its credentials are never modified.
+
+# 0.1.0-alpha.1
+
+- First release: a Ports panel for OpenCode Web 2.2.7 with an explicit port allowlist, Restricted and Trusted modes,
+  and apps in their own browser tabs over one forwarded port.
+- Restricted apps run unmodified on per-link sandboxed hosts, so root-absolute modules and same-host requests work.
+- One checksummed archive includes the server, frontend and dependencies; no git, npm or frontend build is needed to install.
