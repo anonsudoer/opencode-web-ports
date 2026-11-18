@@ -40,7 +40,9 @@ An explicit `WEBVIEW_PORT` fixes the port; `OPENCODE_UPSTREAM` opts out of disco
 ~/.local/bin/opencode-web-ports restart
 ```
 
-Open the printed sign-in link through the companion address. OpenCode session cookies are per port, so a session from
+Open the printed sign-in link through the companion address. To make a new one, run
+`opencode pair --url http://localhost:<port>` with the companion port; plain `opencode pair` signs you in to OpenCode's
+own port, which has no Ports panel. OpenCode session cookies are per port, so a session from
 the backend's own address does not carry over. In a session, open the side panel and choose **Ports**; on narrow screens
 it is under **More…**. New installs start with allowed range `1-65535` in Restricted mode; the backend and companion
 ports remain blocked. Narrow the range in **Ports settings** to limit access to local HTTP apps and admin interfaces.
@@ -102,8 +104,8 @@ run `bash install.sh --uninstall` from a checkout. OpenCode is not affected.
 
 ## Troubleshooting
 
-- **No Ports entry:** you opened the backend's address instead of the companion's, or a stock OpenCode service worker
-  is still cached; reload once.
+- **No Ports entry:** you opened the backend's address (for example a link from plain `opencode pair`) instead of
+  the companion's, or a stock OpenCode service worker is still cached; reload once.
 - **401 "Sign into OpenCode first":** sign in through the companion address, not the backend's.
 - **"Port is not allowed":** allow it in Ports settings. The OpenCode backend and companion ports are always blocked.
 - **App link opens nothing:** `*.wv.localhost` must resolve to your machine (Chromium does this), and you must use the

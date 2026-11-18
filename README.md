@@ -16,15 +16,38 @@ On the server, as the user that runs OpenCode:
 curl -fsSL https://raw.githubusercontent.com/anonsudoer/opencode-web-ports/main/install.sh | bash
 ```
 
-It finds your running OpenCode backend, installs and starts a systemd user service, and prints a sign-in link.
-No backend port edits or tmux. Run the same command to upgrade; existing settings are preserved. Uninstall:
+It finds your running OpenCode backend, installs and starts a systemd user service, and prints a sign-in link. No
+backend port edits or tmux. Run the same command to upgrade; existing settings are preserved.
+
+## After installing
+
+The installer prints the companion port; it is `4097` unless that port was taken.
+
+1. On your computer, forward that port to the server:
+
+   ```sh
+   ssh -N -L 4097:127.0.0.1:4097 user@server
+   ```
+
+2. On the server, create a one-time sign-in link for the **companion** address:
+
+   ```sh
+   opencode pair --url http://localhost:4097
+   ```
+
+   Plain `opencode pair` links to OpenCode's own port, which serves stock OpenCode without the Ports panel. Links work
+   once and expire after a few minutes.
+
+3. Open the link in a Chromium-based browser on your computer, open a session, open its side panel and choose
+   **Ports**. Click **Open** next to a web app.
+
+Manage it with `~/.local/bin/opencode-web-ports status|logs|restart`. Uninstall:
 
 ```sh
 ~/.local/bin/opencode-web-ports uninstall
 ```
 
-Use the printed address, sign in, then open **Ports** from a session's side panel. Requirements, remote SSH access,
-configuration and troubleshooting: [docs/install.md](docs/install.md).
+Requirements, configuration and troubleshooting: [docs/install.md](docs/install.md).
 
 ## Features
 

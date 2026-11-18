@@ -270,14 +270,19 @@ LAUNCHER
   if ! timeout 10 loginctl --no-ask-password enable-linger "$username" </dev/null >/dev/null 2>&1; then
     say 'Note: login policy may stop user services after logout; boot/logout persistence requires user lingering.'
   fi
-  say "Remote access: ssh -N -L $port:127.0.0.1:$port $username@$(hostname)"
+  url=http://localhost:$port
+  say ''
+  say 'Next steps:'
+  say "  1. On your computer, forward the port:  ssh -N -L $port:127.0.0.1:$port $username@$(hostname)"
+  say "  2. Open a one-time sign-in link in a Chromium-based browser. Make a new one any time with:"
+  say "       opencode pair --url $url"
+  say '     (plain "opencode pair" links to OpenCode itself, which has no Ports panel.)'
+  say '  3. Open a session, open its side panel and choose Ports.'
   if [[ -n $opencode ]]; then
-    say 'Open the one-time sign-in link below (pairing may require browser confirmation):'
-    if ! timeout 20 "$opencode" pair --url "http://localhost:$port" </dev/null; then
-      say "Companion is running. Pairing was not completed; retry: opencode pair --url http://localhost:$port"
+    say ''
+    if ! timeout 20 "$opencode" pair --url "$url" </dev/null; then
+      say "Pairing was not completed; retry: opencode pair --url $url"
     fi
-  else
-    say "Open http://localhost:$port and sign in."
   fi
 }
 main "$@"

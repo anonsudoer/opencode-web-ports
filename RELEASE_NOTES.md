@@ -1,3 +1,7 @@
+# Unreleased
+
+- Installer output and README explain what to do after installing, including `opencode pair --url` for the companion port.
+
 # 0.1.0-alpha.5
 
 - First public release: install with one `curl … | bash` command; no GitHub account or `gh` is needed.
