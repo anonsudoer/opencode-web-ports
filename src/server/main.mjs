@@ -40,13 +40,15 @@ async function refresh() {
     ports: env.WEBVIEW_ALLOWED_PORTS,
     httpsTargets: env.WEBVIEW_HTTPS_TARGETS,
     settingsFile,
+    publicUrl: env.WEBVIEW_PUBLIC_URL,
   })
   await new Promise((resolve, reject) => {
     server.once("error", reject)
     server.listen(port, "127.0.0.1", resolve)
   })
   upstream = next
-  console.log(`OpenCode Web Ports: http://127.0.0.1:${port} (OpenCode: ${upstream}, loopback only)`)
+  const where = env.WEBVIEW_PUBLIC_URL ? `public: ${env.WEBVIEW_PUBLIC_URL}` : "loopback only"
+  console.log(`OpenCode Web Ports: http://127.0.0.1:${port} (OpenCode: ${upstream}, ${where})`)
 }
 for (const signal of ["SIGINT", "SIGTERM"])
   process.once(signal, async () => {

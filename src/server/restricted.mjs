@@ -1,10 +1,10 @@
-// Restricted mode: each ticket gets its own r<ticket>.wv.localhost host. Responses carry a CSP
+// Restricted mode: each ticket gets its own r<ticket> app host (r<ticket>.wv.localhost, or under the public URL). Responses carry a CSP
 // sandbox, so app scripts run in an opaque origin with no cookies, storage, or access to OpenCode.
 // The ticket in the hostname is the only credential; nothing from the browser reaches the app.
 import { randomBytes } from "node:crypto"
-import { createProxy, createSocketTracker, createTargets, hostname, rewriteLocation } from "./transport.mjs"
+import { createProxy, createSocketTracker, createTargets, rewriteLocation } from "./transport.mjs"
 
-const hostPattern = /^r([a-f0-9]{32})\.wv\.localhost$/
+const labelPattern = /^r([a-f0-9]{32})$/
 const maxTickets = 100
 const sandbox = "sandbox allow-scripts allow-forms; worker-src 'none'; frame-src 'none'; object-src 'none'"
 // Browser credentials and caller-supplied proxy headers never reach the app.
@@ -27,7 +27,7 @@ function sandboxHeaders(headers, req) {
   rewriteLocation(headers, req.webviewTarget.origin, req.webviewOrigin)
 }
 
-export function createRestricted({ policy, tokenTTL }) {
+export function createRestricted({ policy, tokenTTL, site }) {
   const tickets = new Map()
   const targets = createTargets()
   const sockets = createSocketTracker()
@@ -39,7 +39,7 @@ export function createRestricted({ policy, tokenTTL }) {
   }
 
   function find(req) {
-    const id = hostPattern.exec(hostname(req))?.[1]
+    const id = labelPattern.exec(site.appLabel(req) ?? "")?.[1]
     const ticket = tickets.get(id)
     if (ticket && ticket.expires > Date.now()) return policy.allows(ticket.port) ? { ...ticket, id } : undefined
     if (ticket) revokeTicket(id)
@@ -47,7 +47,7 @@ export function createRestricted({ policy, tokenTTL }) {
 
   function prepare(req, ticket) {
     req.webviewTarget = ticket
-    req.webviewOrigin = "http://" + req.headers.host
+    req.webviewOrigin = site.origin(req)
     for (const key of Object.keys(req.headers))
       if (strippedHeaders.includes(key) || key.startsWith("x-forwarded-")) delete req.headers[key]
     req.headers.host = new URL(ticket.origin).host
@@ -57,16 +57,16 @@ export function createRestricted({ policy, tokenTTL }) {
   }
 
   return {
-    handles: (req) => hostPattern.test(hostname(req)),
+    handles: (req) => labelPattern.test(site.appLabel(req) ?? ""),
 
-    /** Issues a ticket for a policy destination and returns its app URL on the caller's port. */
-    open(destination, base) {
+    /** Issues a ticket and returns its app URL: the caller's UI origin with an r<ticket> label prepended. */
+    open(destination, base, parent) {
       for (const [id, ticket] of tickets) if (ticket.expires <= Date.now()) revokeTicket(id)
       if (tickets.size >= maxTickets) revokeTicket(tickets.keys().next().value)
       const id = randomBytes(16).toString("hex")
       tickets.set(id, { ...targets.get(destination), expires: Date.now() + tokenTTL })
       const url = new URL(destination.path, base)
-      url.hostname = `r${id}.wv.localhost`
+      url.hostname = `r${id}.${parent}`
       return url.href
     },
 

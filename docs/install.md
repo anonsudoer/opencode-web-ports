@@ -67,14 +67,15 @@ resolves `*.localhost` to your own machine, so the one forward carries them.
 
 Environment defaults live in `config.env`:
 
-| Variable                | Default                                            | Meaning                                                   |
-| ----------------------- | -------------------------------------------------- | --------------------------------------------------------- |
-| `OPENCODE_UPSTREAM`     | discovered                                         | Optional fixed loopback HTTP backend, disables discovery  |
-| `OPENCODE_BIN`          | installer-detected executable                      | OpenCode CLI used only for service status                 |
-| `WEBVIEW_PORT`          | free port, preferring `4097`                       | Companion port, on 127.0.0.1                              |
-| `WEBVIEW_ALLOWED_PORTS` | `1-65535` on new installs                          | Initial allowed ports; an explicit empty value denies all |
-| `WEBVIEW_HTTPS_TARGETS` | empty                                              | Initial HTTPS hostnames, e.g. `443:app.example`           |
-| `WEBVIEW_SETTINGS_FILE` | `$XDG_STATE_HOME/opencode-web-ports/settings.json` | Where the panel saves settings                            |
+| Variable                | Default                                            | Meaning                                                       |
+| ----------------------- | -------------------------------------------------- | ------------------------------------------------------------- |
+| `OPENCODE_UPSTREAM`     | discovered                                         | Optional fixed loopback HTTP backend, disables discovery      |
+| `OPENCODE_BIN`          | installer-detected executable                      | OpenCode CLI used only for service status                     |
+| `WEBVIEW_PORT`          | free port, preferring `4097`                       | Companion port, on 127.0.0.1                                  |
+| `WEBVIEW_ALLOWED_PORTS` | `1-65535` on new installs                          | Initial allowed ports; an explicit empty value denies all     |
+| `WEBVIEW_HTTPS_TARGETS` | empty                                              | Initial HTTPS hostnames, e.g. `443:app.example`               |
+| `WEBVIEW_SETTINGS_FILE` | `$XDG_STATE_HOME/opencode-web-ports/settings.json` | Where the panel saves settings                                |
+| `WEBVIEW_PUBLIC_URL`    | empty                                              | Optional `https://` URL for [public access](public-access.md) |
 
 Once you save settings in the panel, the saved file replaces `WEBVIEW_ALLOWED_PORTS` and `WEBVIEW_HTTPS_TARGETS`.
 Upgrades keep existing configuration and saved allowlists, including deliberately empty or narrow ones.

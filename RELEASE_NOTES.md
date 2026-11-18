@@ -1,5 +1,7 @@
 # Unreleased
 
+- Optional public access from a phone: set `WEBVIEW_PUBLIC_URL=https://opencode.example.com` and put it behind an HTTPS
+  reverse proxy with a wildcard certificate. App links, cookies and origin checks follow the public URL.
 - Installer output and README explain what to do after installing, including `opencode pair --url` for the companion port.
 
 # 0.1.0-alpha.5

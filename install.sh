@@ -197,7 +197,7 @@ main() {
     cat <<'LAUNCHER'
 case ${1:-status} in
   run)
-    unset OPENCODE_UPSTREAM OPENCODE_BIN WEBVIEW_PORT WEBVIEW_ALLOWED_PORTS WEBVIEW_HTTPS_TARGETS WEBVIEW_SETTINGS_FILE
+    unset OPENCODE_UPSTREAM OPENCODE_BIN WEBVIEW_PORT WEBVIEW_ALLOWED_PORTS WEBVIEW_HTTPS_TARGETS WEBVIEW_SETTINGS_FILE WEBVIEW_PUBLIC_URL
     exec "$node_bin" --env-file="$root/config.env" "$root/app/src/server/main.mjs" ;;
   status | restart | stop | start) exec systemctl --user "${1:-status}" opencode-web-ports.service ;;
   logs) exec journalctl --user -u opencode-web-ports.service -n "${2:-100}" --no-pager ;;
@@ -270,14 +270,30 @@ LAUNCHER
   if ! timeout 10 loginctl --no-ask-password enable-linger "$username" </dev/null >/dev/null 2>&1; then
     say 'Note: login policy may stop user services after logout; boot/logout persistence requires user lingering.'
   fi
-  url=http://localhost:$port
+  public_url=$(node -e 'process.stdout.write(require("node:util").parseEnv(require("node:fs").readFileSync(process.argv[1], "utf8")).WEBVIEW_PUBLIC_URL ?? "")' "$install_dir/config.env")
   say ''
-  say 'Next steps:'
-  say "  1. On your computer, forward the port:  ssh -N -L $port:127.0.0.1:$port $username@$(hostname)"
-  say "  2. Open a one-time sign-in link in a Chromium-based browser. Make a new one any time with:"
-  say "       opencode pair --url $url"
-  say '     (plain "opencode pair" links to OpenCode itself, which has no Ports panel.)'
-  say '  3. Open a session, open its side panel and choose Ports.'
+  if [[ -n $public_url ]]; then
+    url=$public_url
+    host=${public_url#https://}
+    host=${host%%[:/]*}
+    say "Public access: $public_url (apps open on *.$host)"
+    say 'One-time setup outside this installer (see docs/public-access.md):'
+    say "  1. DNS: point $host and *.$host at this server (DNS only, not proxied)."
+    say '  2. Reverse proxy with a wildcard certificate, for example in /etc/caddy/Caddyfile (needs root):'
+    say "       $host, *.$host {"
+    say '         tls { dns cloudflare {env.CF_API_TOKEN} }'
+    say "         reverse_proxy 127.0.0.1:$port"
+    say '       }'
+    say "Then open the sign-in link below on your phone, or scan its QR code. New link: opencode pair --url $url"
+  else
+    url=http://localhost:$port
+    say 'Next steps:'
+    say "  1. On your computer, forward the port:  ssh -N -L $port:127.0.0.1:$port $username@$(hostname)"
+    say "  2. Open a one-time sign-in link in a Chromium-based browser. Make a new one any time with:"
+    say "       opencode pair --url $url"
+    say '     (plain "opencode pair" links to OpenCode itself, which has no Ports panel.)'
+    say '  3. Open a session, open its side panel and choose Ports.'
+  fi
   if [[ -n $opencode ]]; then
     say ''
     if ! timeout 20 "$opencode" pair --url "$url" </dev/null; then

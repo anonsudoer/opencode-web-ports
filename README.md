@@ -41,6 +41,9 @@ The installer prints the companion port; it is `4097` unless that port was taken
 3. Open the link in a Chromium-based browser on your computer, open a session, open its side panel and choose
    **Ports**. Click **Open** next to a web app.
 
+To use it from a phone anywhere, give it your domain (`WEBVIEW_PUBLIC_URL=https://opencode.example.com`) and put
+it behind an HTTPS reverse proxy: see [public access](docs/public-access.md).
+
 Manage it with `~/.local/bin/opencode-web-ports status|logs|restart`. Uninstall:
 
 ```sh
@@ -60,17 +63,18 @@ Requirements, configuration and troubleshooting: [docs/install.md](docs/install.
 
 ## Compatibility
 
-| Item     | Supported                                                                  |
-| -------- | -------------------------------------------------------------------------- |
-| OpenCode | 2.2.7, the exact source commit in [compatibility.json](compatibility.json) |
-| Server   | Linux with `ss` (iproute2) and Node.js 24+                                 |
-| Browser  | Chromium-based; Firefox and Safari are untested                            |
-| Access   | localhost or one SSH local forward; no public domains or reverse proxies   |
-| Apps     | HTTP(S) and WebSocket on `127.0.0.1`; HTTPS needs a valid certificate      |
+| Item     | Supported                                                                                              |
+| -------- | ------------------------------------------------------------------------------------------------------ |
+| OpenCode | 2.2.7, the exact source commit in [compatibility.json](compatibility.json)                             |
+| Server   | Linux with `ss` (iproute2) and Node.js 24+                                                             |
+| Browser  | Chromium-based; Firefox and Safari are untested                                                        |
+| Access   | localhost, one SSH local forward, or your domain behind HTTPS ([public access](docs/public-access.md)) |
+| Apps     | HTTP(S) and WebSocket on `127.0.0.1`; HTTPS needs a valid certificate                                  |
 
 ## Documentation
 
 - [Install, configure and troubleshoot](docs/install.md)
+- [Public access from a phone](docs/public-access.md)
 - [Design and development](docs/design.md)
 - [Security model](SECURITY.md)
 - [Notes for coding agents](AGENTS.md)

@@ -1,28 +1,29 @@
-// Trusted mode: each app target gets its own p<port>-<hash>.wv.localhost origin and runs unmodified,
+// Trusted mode: each app target gets its own p<port>-<hash> app host and runs unmodified,
 // with its own cookies, storage, workers and WebSockets. Access is a one-time grant redeemed for a
 // host-only HttpOnly session cookie. OpenCode credentials and the gateway cookie never reach the app.
 import { createHash, randomBytes } from "node:crypto"
 import { createProxy, createSocketTracker, createTargets, hostname, rewriteLocation } from "./transport.mjs"
 
-const accessCookie = "__wv_access"
-const hostPattern = /^p\d+-[a-f0-9]{12}\.wv\.localhost$/
+const labelPattern = /^p\d+-[a-f0-9]{12}$/
 const grantTTL = 60000
 
 // The gateway session and OpenCode's port-scoped session cookies must never cross to or from an app.
-const isProtectedCookie = (name) => name === accessCookie || /^opencode_session(?:_\d+)?$/i.test(name)
-const externalOrigin = (req) => new URL("http://" + req.headers.host).origin
+const isProtectedCookie = (name) => /^(?:__Host-)?wv_access$|^__wv_access$|^opencode_session(?:_\d+)?$/i.test(name)
 
 function protectCookies(headers, req) {
   delete headers["clear-site-data"]
   if (headers["set-cookie"])
     headers["set-cookie"] = headers["set-cookie"]
       .filter((cookie) => !isProtectedCookie(cookie.split("=", 1)[0].trim()))
-      // Host-only cookies cannot leak to sibling app origins under .wv.localhost.
+      // Host-only cookies cannot leak to sibling app hosts.
       .map((cookie) => cookie.replace(/;\s*Domain\s*=[^;]*/gi, ""))
   rewriteLocation(headers, req.webviewTarget.origin, req.webviewOrigin)
 }
 
-export function createTrusted({ policy, tokenTTL }) {
+export function createTrusted({ policy, tokenTTL, site }) {
+  const externalOrigin = (req) => new URL(site.origin(req)).origin
+  // Over https the gateway cookie gets the __Host- prefix: Secure, host-only, and not settable by sibling hosts.
+  const accessCookie = (req) => (site.of(req)?.scheme === "https:" ? "__Host-wv_access" : "__wv_access")
   const origins = new Map()
   const grants = new Map()
   const sessions = new Map()
@@ -51,11 +52,12 @@ export function createTrusted({ policy, tokenTTL }) {
     const host = hostname(req)
     const target = origins.get(host)
     if (!target || policy.get().mode !== "trusted" || !policy.allows(target.port)) return
+    const name = accessCookie(req)
     const token = (req.headers.cookie ?? "")
       .split(";")
       .map((value) => value.trim())
-      .find((value) => value.startsWith(accessCookie + "="))
-      ?.slice(accessCookie.length + 1)
+      .find((value) => value.startsWith(name + "="))
+      ?.slice(name.length + 1)
     const session = sessions.get(token)
     if (session?.host === host && session.expires > Date.now()) return { ...target, expires: session.expires }
     sessions.delete(token)
@@ -77,7 +79,9 @@ export function createTrusted({ policy, tokenTTL }) {
     const safe = path.startsWith("/") && !path.startsWith("//") && !path.includes("\\") ? path : "/"
     res.writeHead(303, {
       location: safe,
-      "set-cookie": `${accessCookie}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(tokenTTL / 1000)}`,
+      "set-cookie": `${accessCookie(req)}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(tokenTTL / 1000)}${
+        accessCookie(req).startsWith("__Host-") ? "; Secure" : ""
+      }`,
       "cache-control": "no-store",
       "referrer-policy": "no-referrer",
     })
@@ -85,13 +89,14 @@ export function createTrusted({ policy, tokenTTL }) {
   }
 
   return {
-    handles: (req) => hostPattern.test(hostname(req)),
+    handles: (req) => labelPattern.test(site.appLabel(req) ?? ""),
 
     /** Issues a one-time grant for a policy destination and returns its connect URL on the caller's port. */
-    open(destination, base) {
+    open(destination, base, parent) {
       // Stable per target, so the app keeps its browser storage across grants.
       const key = `${destination.protocol}//${destination.hostname}:${destination.port}`
-      const host = `p${destination.port}-${createHash("sha256").update(key).digest("hex").slice(0, 12)}.wv.localhost`
+      const label = `p${destination.port}-${createHash("sha256").update(key).digest("hex").slice(0, 12)}`
+      const host = `${label}.${parent}`
       if (!origins.has(host)) origins.set(host, targets.get(destination))
       for (const [code, grant] of grants) if (grant.expires < Date.now()) grants.delete(code)
       const code = randomBytes(32).toString("hex")

@@ -3,6 +3,7 @@ import { readFile, writeFile } from "node:fs/promises"
 import { parseEnv } from "node:util"
 import { createServer } from "node:net"
 import { resolveUpstream, backendReady } from "../src/server/upstream.mjs"
+import { parsePublicUrl } from "../src/server/site.mjs"
 
 const [existing, destination, opencode, legacy] = process.argv.slice(2)
 const source = await readFile(existing, "utf8").catch((error) => {
@@ -57,14 +58,19 @@ function quote(value) {
   if (!delimiter || /[\r\n\0]/.test(value)) throw new Error("Unsupported quote/control characters in configuration.")
   return delimiter + value + delimiter
 }
-await writeFile(
-  destination,
+let text =
   (migrate
     ? `${source}\n# Recover a stale legacy backend through the shared OpenCode service.\nOPENCODE_UPSTREAM=\nOPENCODE_BIN=${quote(opencode)}\n`
     : source) ??
-    Object.entries(config)
-      .map(([key, value]) => `${key}=${quote(value)}\n`)
-      .join(""),
-  { mode: 0o600 },
-)
+  Object.entries(config)
+    .map(([key, value]) => `${key}=${quote(value)}\n`)
+    .join("")
+// The public URL is the one setting an install command may change on an existing install; empty removes it.
+if (process.env.WEBVIEW_PUBLIC_URL !== undefined) {
+  const value = process.env.WEBVIEW_PUBLIC_URL
+  parsePublicUrl(value)
+  text = text.replace(/^WEBVIEW_PUBLIC_URL=.*\n?/gm, "")
+  if (value) text += `${text.endsWith("\n") || !text ? "" : "\n"}WEBVIEW_PUBLIC_URL=${quote(value)}\n`
+}
+await writeFile(destination, text, { mode: 0o600 })
 process.stdout.write(String(port))

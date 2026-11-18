@@ -1,13 +1,13 @@
 # Security model
 
-OpenCode Web Ports is for **one trusted operator**, used over loopback or one SSH local forward. It is not a public
-gateway or a multi-tenant proxy. Anyone who can sign in to this OpenCode server can change the shared port policy and
+OpenCode Web Ports is for **one trusted operator**, used over loopback, one SSH local forward, or an optional public
+HTTPS domain ([public access](docs/public-access.md)). It is not a multi-tenant proxy. Anyone who can sign in to this OpenCode server can change the shared port policy and
 turn on Trusted mode, which can expose local admin apps. Share OpenCode access only with people you trust equally.
 
 ## Modes
 
-**Restricted** (default). Each app link is a random 128-bit ticket in the hostname (`r<ticket>.wv.localhost`), valid
-for one hour. Responses get a CSP sandbox (`allow-scripts allow-forms`), so the app runs with an opaque origin: no
+**Restricted** (default). Each app link is a random 128-bit ticket in the hostname (`r<ticket>.wv.localhost`, or under
+the public URL), valid for one hour. On a public domain that hostname is visible to DNS resolvers and proxy logs. Responses get a CSP sandbox (`allow-scripts allow-forms`), so the app runs with an opaque origin: no
 cookies, no storage, no workers, no frames, and no access to OpenCode. Browser cookies and authorization are stripped
 before the request reaches the app, and the app sees `X-Forwarded-For`, so it can tell the request is not local. Treat
 app links like passwords: anyone holding one can use the app until it expires or is revoked.
@@ -32,6 +32,15 @@ Do not allowlist other OpenCode instances, credential stores, internal control p
 New installs default to the explicit range `1-65535` in Restricted mode, except the backend and companion ports.
 This broad range permits local HTTP admin interfaces too; narrow it for sensitive hosts. Existing allowlists and explicit
 empty overrides are preserved. Empty still means deny all, not unrestricted access.
+
+## Public access
+
+With `WEBVIEW_PUBLIC_URL` set, the companion still listens only on `127.0.0.1` behind your HTTPS reverse proxy, and
+answers only for the public host, its app subdomains and loopback names. App hosts there are the same site as the UI,
+so the control API also requires `Sec-Fetch-Site: same-origin`. Gateway cookies become `__Host-` and `Secure`; OpenCode's
+own session cookie gains `Secure`. Trusted app JavaScript can still set cookies for its parent domain, so use Trusted
+mode only for apps you trust. OpenCode's sign-in becomes the internet-facing login: keep its password private, and
+never publish OpenCode's own port.
 
 ## Installation
 

@@ -58,6 +58,7 @@ frontend, or the OpenCode passthrough.
 | ------------------------------------- | ---------------------------------------------------------------------------------- |
 | `src/server/main.mjs`                 | CLI entry: environment, settings path, listen on 127.0.0.1                         |
 | `src/server/upstream.mjs`             | Validated service-status discovery and bounded, credential-free readiness checks   |
+| `src/server/site.mjs`                 | Which hosts are ours and their scheme: loopback plus the optional public URL       |
 | `src/server/server.mjs`               | Routing, sign-in check, control API, static frontend, OpenCode passthrough         |
 | `src/server/policy.mjs`               | Settings validation and persistence, port ranges, address to destination           |
 | `src/server/restricted.mjs`           | Restricted transport: per-ticket hosts, CSP sandbox, credential stripping          |

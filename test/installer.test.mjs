@@ -72,6 +72,7 @@ process.once('SIGTERM',()=>server.close());
   for (const path of [
     "install.sh",
     "src/server/upstream.mjs",
+    "src/server/site.mjs",
     "scripts/install-config.mjs",
     "scripts/install-ready.mjs",
   ])
@@ -511,3 +512,36 @@ test("an unavailable deliberately fixed backend on a managed install is not sile
   )
   await f.helper()
 })
+
+test(
+  "a public URL is validated, saved, printed with its proxy setup, and can be changed or removed",
+  { skip },
+  async (t) => {
+    const f = await fixture(t)
+    const config = join(f.installDir, "config.env")
+    f.env.WEBVIEW_PUBLIC_URL = "http://opencode.example.test"
+    await assert.rejects(f.run(), /WEBVIEW_PUBLIC_URL must look like/)
+    await missing(f.installDir)
+
+    f.env.WEBVIEW_PUBLIC_URL = "https://opencode.example.test"
+    const { stdout } = await f.run()
+    assert.equal(parseEnv(await readFile(config, "utf8")).WEBVIEW_PUBLIC_URL, "https://opencode.example.test")
+    assert.match(
+      stdout,
+      /Public access: https:\/\/opencode\.example\.test \(apps open on \*\.opencode\.example\.test\)/,
+    )
+    assert.match(stdout, /opencode\.example\.test, \*\.opencode\.example\.test \{/)
+    assert.match(stdout, /https:\/\/opencode\.example\.test\/pair\?code=dummy-fixture/)
+    assert.doesNotMatch(stdout, /ssh -N -L/)
+
+    f.env.WEBVIEW_PUBLIC_URL = "https://ports.example.test"
+    await f.run()
+    const changed = await readFile(config, "utf8")
+    assert.equal(parseEnv(changed).WEBVIEW_PUBLIC_URL, "https://ports.example.test")
+    assert.equal(changed.match(/^WEBVIEW_PUBLIC_URL=/gm).length, 1)
+
+    f.env.WEBVIEW_PUBLIC_URL = ""
+    assert.match((await f.run()).stdout, /ssh -N -L/)
+    assert.equal(parseEnv(await readFile(config, "utf8")).WEBVIEW_PUBLIC_URL, undefined)
+  },
+)

@@ -1,0 +1,116 @@
+# Public access: use OpenCode and its Ports panel from a phone
+
+By default Web Ports listens only on `127.0.0.1` and is used over an SSH forward. With a domain you can open it from
+anywhere, including a phone: the UI on `https://opencode.example.com` and each app on its own subdomain such as
+`https://p3000-<id>.opencode.example.com`.
+
+You need:
+
+- A domain whose DNS you control. A server with only a public IP cannot get trusted HTTPS per app.
+- A reverse proxy that terminates HTTPS. This guide uses Caddy with a wildcard certificate.
+- Root access once, for DNS and Caddy. Web Ports itself still runs as your user and listens only on loopback.
+
+Anyone who can sign in to OpenCode can run commands on the server. Read [SECURITY.md](../SECURITY.md) first, keep
+OpenCode itself on `127.0.0.1` (the default), and never publish its own port.
+
+## 1. Tell Web Ports its public URL
+
+Run the install command again with the URL. It keeps your other settings:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/anonsudoer/opencode-web-ports/main/install.sh | WEBVIEW_PUBLIC_URL=https://opencode.example.com bash
+```
+
+Use an empty value to turn public access off again. Local and SSH-forward access keep working either way.
+
+## 2. DNS
+
+Create two records pointing at the server, for example as `A` records with its IPv4 address:
+
+| Name                     | Points to  |
+| ------------------------ | ---------- |
+| `opencode.example.com`   | the server |
+| `*.opencode.example.com` | the server |
+
+On Cloudflare, set both to **DNS only** (grey cloud). Cloudflare's free edge certificates do not cover a second level
+of subdomains, so a proxied wildcard would fail.
+
+## 3. A wildcard certificate in Caddy
+
+A wildcard certificate needs the ACME DNS challenge, so Caddy needs a plugin for your DNS provider. For Cloudflare:
+
+1. Create an API token with **Zone → Zone → Read** and **Zone → DNS → Edit** for your domain.
+2. Install a Caddy build with the plugin. On Debian or Ubuntu with the `caddy` package, Caddy's documented way keeps
+   the package's service files and survives upgrades:
+
+   ```sh
+   curl -fsSLo caddy 'https://caddyserver.com/api/download?os=linux&arch=amd64&p=github.com%2Fcaddy-dns%2Fcloudflare'
+   chmod +x caddy
+   sudo dpkg-divert --divert /usr/bin/caddy.default --rename /usr/bin/caddy
+   sudo mv ./caddy /usr/bin/caddy.custom
+   sudo update-alternatives --install /usr/bin/caddy caddy /usr/bin/caddy.default 10
+   sudo update-alternatives --install /usr/bin/caddy caddy /usr/bin/caddy.custom 50
+   ```
+
+3. Give Caddy the token, readable only by root:
+
+   ```sh
+   sudo install -m 600 /dev/null /etc/caddy/cloudflare.env
+   echo 'CF_API_TOKEN=<your token>' | sudo tee /etc/caddy/cloudflare.env >/dev/null
+   sudo systemctl edit caddy   # add the two lines below, then save
+   ```
+
+   ```ini
+   [Service]
+   EnvironmentFile=/etc/caddy/cloudflare.env
+   ```
+
+4. Add one site block to `/etc/caddy/Caddyfile`. Use the companion port the installer printed (usually `4097`):
+
+   ```
+   opencode.example.com, *.opencode.example.com {
+   	tls {
+   		dns cloudflare {env.CF_API_TOKEN}
+   	}
+   	reverse_proxy 127.0.0.1:4097
+   }
+   ```
+
+   Caddy forwards the original `Host`, which Web Ports and OpenCode both need. Opening new app ports never requires
+   another Caddy change.
+
+5. Check and apply: `sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl restart caddy`.
+
+Other DNS providers work the same way with their own `caddy-dns` plugin. Other reverse proxies work too if they serve
+both names, pass the original `Host`, and support WebSockets.
+
+## 4. Sign in from the phone
+
+On the server, run:
+
+```sh
+opencode pair --url https://opencode.example.com
+```
+
+Scan the printed QR code or open the link on the phone. Then open a session, open its side panel (under **More…** on
+a phone) and choose **Ports**. Sign in before adding the page to the home screen: an installed web app keeps its own
+cookies.
+
+## What changes in public mode
+
+- The companion answers only for the public host, its app subdomains and loopback names; anything else gets `421`.
+- App links use `https`. Trusted app sessions use a `__Host-` cookie that is `Secure` and bound to its exact host, and
+  OpenCode's own session cookie gains `Secure`.
+- The control API also rejects requests whose `Sec-Fetch-Site` is not `same-origin`, because sibling app subdomains
+  count as the same site.
+- Port `2019` (Caddy's admin API) is never opened through the panel.
+
+## Troubleshooting
+
+- **`421 Unknown host`:** the browser used a name other than the public URL or its subdomains. Check
+  `WEBVIEW_PUBLIC_URL` in `~/.local/share/opencode-web-ports/config.env`.
+- **Certificate errors on app tabs:** the wildcard record or certificate is missing; `sudo journalctl -u caddy` shows
+  the DNS challenge.
+- **401 after signing in on the server:** sign in through the public URL; sessions are per host.
+- **Restricted app links** carry their capability in the host name, which DNS resolvers and proxy logs can see. They
+  expire after one hour and on every settings change.

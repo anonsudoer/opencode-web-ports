@@ -12,12 +12,10 @@ import { createPolicy } from "./policy.mjs"
 import { createRestricted } from "./restricted.mjs"
 import { createTrusted } from "./trusted.mjs"
 import { createProxy } from "./transport.mjs"
+import { createSite } from "./site.mjs"
 import { discoverListeners, classifyListeners } from "./listeners.mjs"
 
 const prefix = "/__remote_webview/"
-// App links are only issued to callers using these hosts, because the browser must resolve
-// *.wv.localhost to the same loopback port (directly or through one SSH forward).
-const localHosts = ["127.0.0.1", "localhost", "[::1]", "opencode.wv.localhost"]
 const contentTypes = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript",
@@ -38,9 +36,6 @@ function json(res, status, data) {
   res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" })
   res.end(JSON.stringify(data))
 }
-
-// A missing Origin is allowed (same-origin GET, curl); a present one must match exactly, scheme included.
-const sameOrigin = (req) => !req.headers.origin || req.headers.origin === "http://" + req.headers.host
 
 /** Reads a JSON body up to `limit` characters. Returns undefined after answering 415/413 itself. */
 async function readJSON(req, res, limit) {
@@ -87,6 +82,7 @@ export function createWebview({
   settingsFile,
   authCheck,
   tokenTTL = 3600000,
+  publicUrl,
   frontend = fileURLToPath(new URL("../../frontend", import.meta.url)),
 } = {}) {
   const backend = new URL(upstream)
@@ -98,13 +94,31 @@ export function createWebview({
   ) {
     throw new Error("Upstream must be a credential-free loopback HTTP OpenCode server")
   }
-  const reservedPorts = () => [Number(backend.port || 80), server.address()?.port]
+  const site = createSite(publicUrl)
+  // Behind a public reverse proxy, also keep Caddy's unauthenticated admin API (2019) out of reach.
+  const reservedPorts = () => [Number(backend.port || 80), server.address()?.port, ...(site.public ? [2019] : [])]
   const policy = createPolicy({ file: settingsFile, defaults: { ports, httpsTargets }, deniedPorts: reservedPorts })
-  const restricted = createRestricted({ policy, tokenTTL })
-  const trusted = createTrusted({ policy, tokenTTL })
+  const restricted = createRestricted({ policy, tokenTTL, site })
+  const trusted = createTrusted({ policy, tokenTTL, site })
   const transports = [restricted, trusted]
   const authenticated = authCheck ?? openCodeAuth(backend)
-  const passthrough = createProxy({ message: "OpenCode backend unavailable" })
+  // Over https, OpenCode's session cookie must not be sent over plain http; it does not mark it Secure itself.
+  const secureCookies = (headers, req) => {
+    if (site.of(req)?.scheme === "https:" && headers["set-cookie"])
+      headers["set-cookie"] = headers["set-cookie"].map((cookie) =>
+        /;\s*secure\b/i.test(cookie) ? cookie : cookie + "; Secure",
+      )
+  }
+  const passthrough = createProxy({ message: "OpenCode backend unavailable", filter: secureCookies })
+  // A missing Origin is allowed (same-origin GET, curl); a present one must match exactly, scheme included.
+  const sameOrigin = (req) => !req.headers.origin || req.headers.origin === site.origin(req)
+  // With a public domain every app host is "same-site" with the UI, so SameSite cookies do not stop an app page
+  // from calling the control API. Fetch Metadata (sent by all current browsers) does.
+  const controlAllowed = (req) => {
+    const fetchSite = req.headers["sec-fetch-site"]
+    if (fetchSite && fetchSite !== "same-origin" && fetchSite !== "none") return false
+    return sameOrigin(req)
+  }
 
   async function listeners(res) {
     let found
@@ -147,17 +161,21 @@ export function createWebview({
     } catch (error) {
       return json(res, 403, { error: error.message })
     }
-    const base = new URL("http://" + req.headers.host)
-    if (!localHosts.includes(base.hostname))
-      return json(res, 409, { error: "App tabs require the localhost or SSH-forwarded OpenCode address." })
+    // App hosts are minted under the UI host the caller is using, so the browser can resolve them.
+    const ui = site.uiSite(req)
+    if (!ui) return json(res, 409, { error: "Open apps from localhost or the configured public URL." })
     const mode = policy.get().mode
-    const url = (mode === "trusted" ? trusted : restricted).open(destination, base)
+    const url = (mode === "trusted" ? trusted : restricted).open(
+      destination,
+      new URL(site.origin(req)),
+      ui.suffix.slice(1),
+    )
     json(res, 200, { url, mode })
   }
 
   async function control(req, res) {
     if (!(await authenticated(req))) return json(res, 401, { error: "Sign into OpenCode first" })
-    if (!sameOrigin(req)) return json(res, 403, { error: "Origin denied" })
+    if (!controlAllowed(req)) return json(res, 403, { error: "Origin denied" })
     const route = `${req.method} ${req.url.slice(prefix.length)}`
     if (route === "GET settings") return json(res, 200, policy.get())
     if (route === "GET listeners") return listeners(res)
@@ -198,6 +216,8 @@ export function createWebview({
 
   const server = http.createServer(async (req, res) => {
     try {
+      // With a public URL configured, answer only for our own hosts (no raw IP, scanners or rebinding names).
+      if (site.public && !site.of(req)) return json(res, 421, { error: "Unknown host" })
       const transport = transports.find((value) => value.handles(req))
       if (transport) return transport.handle(req, res)
       // Sandboxed restricted apps have the opaque origin "null": keep them away from OpenCode.
@@ -219,6 +239,7 @@ export function createWebview({
 
   server.on("upgrade", (req, socket, head) => {
     try {
+      if (site.public && !site.of(req)) return socket.destroy()
       const transport = transports.find((value) => value.handles(req))
       if (transport) return transport.upgrade(req, socket, head)
       if (!sameOrigin(req)) return socket.destroy()
