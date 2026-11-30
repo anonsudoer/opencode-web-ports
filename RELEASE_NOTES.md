@@ -1,3 +1,8 @@
+# Unreleased
+
+- Subdomains that are not a live app link now get `421` instead of OpenCode, on both public and loopback hosts.
+- `setup-caddy.sh` refuses a cut-off token at the prompt, forgets a token Caddy rejects, and keeps it out of errors.
+
 # 0.1.0-alpha.6
 
 - Optional public access from a phone: set `WEBVIEW_PUBLIC_URL=https://opencode.example.com` and put it behind an HTTPS

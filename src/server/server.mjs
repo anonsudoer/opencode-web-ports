@@ -214,12 +214,16 @@ export function createWebview({
     return true
   }
 
+  // Under an app suffix (or, in public mode, anywhere but a UI host) with no transport claiming it.
+  const strayHost = (req) => !site.uiSite(req) && (site.public || site.of(req))
   const server = http.createServer(async (req, res) => {
     try {
       // With a public URL configured, answer only for our own hosts (no raw IP, scanners or rebinding names).
       if (site.public && !site.of(req)) return json(res, 421, { error: "Unknown host" })
       const transport = transports.find((value) => value.handles(req))
       if (transport) return transport.handle(req, res)
+      // OpenCode only on a UI host: never on a made-up app subdomain, which would be one more origin for it.
+      if (strayHost(req)) return json(res, 421, { error: "Unknown host" })
       // Sandboxed restricted apps have the opaque origin "null": keep them away from OpenCode.
       if (req.headers.origin === "null") return json(res, 403, { error: "App origin denied" })
       if (req.url.startsWith(prefix)) return await control(req, res)
@@ -242,6 +246,7 @@ export function createWebview({
       if (site.public && !site.of(req)) return socket.destroy()
       const transport = transports.find((value) => value.handles(req))
       if (transport) return transport.upgrade(req, socket, head)
+      if (strayHost(req)) return socket.destroy()
       if (!sameOrigin(req)) return socket.destroy()
       passthrough.ws(req, socket, head, { target: upstream })
     } catch {

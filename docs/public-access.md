@@ -109,7 +109,8 @@ cookies.
 
 ## What changes in public mode
 
-- The companion answers only for the public host, its app subdomains and loopback names; anything else gets `421`.
+- The companion answers only for the public host, live app subdomains and loopback names; anything else, including a
+  made-up subdomain, gets `421`. OpenCode itself is served only on the public host.
 - App links use `https`. Trusted app sessions use a `__Host-` cookie that is `Secure` and bound to its exact host, and
   OpenCode's own session cookie gains `Secure`.
 - The control API also rejects requests whose `Sec-Fetch-Site` is not `same-origin`, because sibling app subdomains

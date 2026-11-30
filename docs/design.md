@@ -88,6 +88,8 @@ frontend, or the OpenCode passthrough.
    their WebSockets too. Data already delivered and browser storage are not revoked.
 7. HTTP responses and WebSocket handshakes, including refused ones, pass the same header filter (`createProxy`).
 8. Apps open in real browser tabs, never iframes; the panel uses OpenCode's own components and theme tokens.
+9. OpenCode is served only on a UI host. An app-suffix host no transport claims, and in public mode any host other
+   than a UI host, gets `421`.
 
 ## Decisions
 

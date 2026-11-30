@@ -83,6 +83,9 @@ test("public mode: app links use https under the public host; foreign hosts and 
   const f = await fixture(t)
   assert.equal((await f.request("evil.test", "/")).status, 421)
   assert.equal((await f.request("203.0.113.5", "/api/info")).status, 421)
+  for (const stray of [`zzz.${ui}`, `p3000-test.${ui}`, `a.b.${ui}`])
+    assert.equal((await f.request(stray, "/api/info")).status, 421, `${stray} must not reach OpenCode`)
+  assert.equal((await f.request("zzz.wv.localhost:4097", "/")).status, 421, "nor a made-up loopback app host")
   assert.equal((await f.control("open", { port: f.appPort }, { origin: `http://${ui}` })).status, 403)
   const sibling = { origin: `https://p1-aaaaaaaaaaaa.${ui}`, "sec-fetch-site": "same-site" }
   assert.equal((await f.control("open", { port: f.appPort }, sibling)).status, 403)
