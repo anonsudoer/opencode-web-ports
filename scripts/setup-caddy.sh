@@ -47,7 +47,9 @@ if [[ -s $env_file ]]; then
 else
   read -rsp '    Paste the token (input hidden): ' token </dev/tty
   say ''
-  [[ $token =~ ^[A-Za-z0-9_-]{20,}$ ]] || die 'That does not look like a Cloudflare API token.'
+  # Same check as Caddy's Cloudflare module, so a cut-off paste fails here instead of after it is stored.
+  [[ $token =~ ^[A-Za-z0-9_-]{35,50}$ ]] ||
+    die "Cloudflare API tokens are about 40 letters, digits, _ or -; got ${#token} characters. Nothing stored."
   install -m 600 /dev/null "$env_file"
   printf 'CF_API_TOKEN=%s\n' "$token" >"$env_file"
 fi
@@ -65,8 +67,13 @@ candidate=$(mktemp /etc/caddy/.Caddyfile.web-ports.XXXXXX)
     "$host" "$host" "$port"
 } >"$candidate"
 if ! (set -a && . "$env_file" && caddy validate --adapter caddyfile --config "$candidate") >"$candidate.log" 2>&1; then
-  tail -n 5 "$candidate.log" >&2
-  rm -f -- "$candidate" "$candidate.log"
+  stored=$(sed -n 's/^CF_API_TOKEN=//p' "$env_file")
+  tail -n 5 "$candidate.log" | sed "s/${stored:-^$}/<token>/g" >&2
+  if grep dns.providers.cloudflare "$candidate.log" >/dev/null; then
+    rm -f -- "$env_file"
+    say "    Removed $env_file; the next run asks for the token again." >&2
+  fi
+  rm -f -- "$candidate" "$candidate.log" "$backup"
   die "Caddy rejected the new config; $caddyfile is unchanged."
 fi
 cat -- "$candidate" >"$caddyfile"
