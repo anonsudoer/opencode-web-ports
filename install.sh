@@ -284,6 +284,8 @@ LAUNCHER
     say '         tls { dns cloudflare {env.CF_API_TOKEN} }'
     say "         reverse_proxy 127.0.0.1:$port"
     say '       }'
+    say '     With the Debian/Ubuntu caddy package and Cloudflare DNS, a helper does all of step 2:'
+    say "       sudo bash $install_dir/app/scripts/setup-caddy.sh $public_url $port"
     say "Then open the sign-in link below on your phone, or scan its QR code. New link: opencode pair --url $url"
   else
     url=http://localhost:$port

@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# One-time root setup for public access: Caddy (Debian/Ubuntu `caddy` package) with a wildcard certificate from a
+# Cloudflare-hosted domain. Safe to re-run: it replaces only its own marked block in the Caddyfile.
+#   sudo bash setup-caddy.sh https://opencode.example.com [companion port, default 4097]
+# Steps: install Caddy's Cloudflare DNS build (Caddy's documented dpkg-divert method), store the API token root-only,
+# add one site block, validate it, restart Caddy, and roll the Caddyfile back if Caddy does not come up.
+set -euo pipefail
+die() { printf 'Setup failed: %s\n' "$*" >&2; exit 1; }
+say() { printf '%s\n' "$*"; }
+
+[[ $EUID -eq 0 ]] || die 'Run with sudo.'
+[[ $# -ge 1 && $# -le 2 ]] || die 'Usage: sudo bash setup-caddy.sh https://opencode.example.com [port]'
+[[ $1 =~ ^https://([a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+)/?$ ]] ||
+  die 'Give the public URL as https://host.example.com, without a port or path.'
+host=${BASH_REMATCH[1]}
+port=${2:-4097}
+[[ $port =~ ^[0-9]{1,5}$ && $port -ge 1 && $port -le 65535 ]] || die 'Invalid companion port.'
+caddyfile=/etc/caddy/Caddyfile
+env_file=/etc/caddy/cloudflare.env
+[[ -f $caddyfile && -e /usr/bin/caddy ]] || die "Expected the caddy package: /usr/bin/caddy and $caddyfile."
+for command in curl systemctl dpkg-divert update-alternatives; do
+  command -v "$command" >/dev/null || die "Missing $command."
+done
+
+say "1/4 Caddy with the Cloudflare DNS plugin"
+if caddy list-modules | grep -x dns.providers.cloudflare >/dev/null; then
+  say '    already installed'
+else
+  case $(dpkg --print-architecture) in amd64) arch=amd64 ;; arm64) arch=arm64 ;; *) die 'Only amd64 and arm64 are supported.' ;; esac
+  tmp=$(mktemp -d)
+  trap 'rm -rf -- "$tmp"' EXIT
+  curl -fsSL --proto '=https' --max-time 300 -o "$tmp/caddy" \
+    "https://caddyserver.com/api/download?os=linux&arch=$arch&p=github.com%2Fcaddy-dns%2Fcloudflare"
+  chmod 755 "$tmp/caddy"
+  "$tmp/caddy" list-modules | grep -x dns.providers.cloudflare >/dev/null || die 'The downloaded Caddy has no Cloudflare module.'
+  dpkg-divert --list /usr/bin/caddy | grep caddy.default >/dev/null ||
+    dpkg-divert --divert /usr/bin/caddy.default --rename /usr/bin/caddy
+  install -m 755 "$tmp/caddy" /usr/bin/caddy.custom
+  update-alternatives --install /usr/bin/caddy caddy /usr/bin/caddy.default 10
+  update-alternatives --install /usr/bin/caddy caddy /usr/bin/caddy.custom 50
+  say "    installed $(caddy version | cut -d' ' -f1)"
+fi
+
+say "2/4 Cloudflare API token (Zone:Read and DNS:Edit for the domain)"
+if [[ -s $env_file ]]; then
+  say "    keeping $env_file"
+else
+  read -rsp '    Paste the token (input hidden): ' token </dev/tty
+  say ''
+  [[ $token =~ ^[A-Za-z0-9_-]{20,}$ ]] || die 'That does not look like a Cloudflare API token.'
+  install -m 600 /dev/null "$env_file"
+  printf 'CF_API_TOKEN=%s\n' "$token" >"$env_file"
+fi
+mkdir -p /etc/systemd/system/caddy.service.d
+printf '[Service]\nEnvironmentFile=%s\n' "$env_file" >/etc/systemd/system/caddy.service.d/opencode-web-ports.conf
+systemctl daemon-reload
+
+say "3/4 Site block for $host and *.$host -> 127.0.0.1:$port"
+backup=$caddyfile.bak-web-ports-$(date +%Y%m%d-%H%M%S)
+cp -p -- "$caddyfile" "$backup"
+candidate=$(mktemp /etc/caddy/.Caddyfile.web-ports.XXXXXX)
+{
+  awk '/^# BEGIN opencode-web-ports$/ { skip = 1 } !skip { print } /^# END opencode-web-ports$/ { skip = 0 }' "$backup"
+  printf '# BEGIN opencode-web-ports\n%s, *.%s {\n\ttls {\n\t\tdns cloudflare {env.CF_API_TOKEN}\n\t}\n\treverse_proxy 127.0.0.1:%s\n}\n# END opencode-web-ports\n' \
+    "$host" "$host" "$port"
+} >"$candidate"
+if ! (set -a && . "$env_file" && caddy validate --adapter caddyfile --config "$candidate") >"$candidate.log" 2>&1; then
+  tail -n 5 "$candidate.log" >&2
+  rm -f -- "$candidate" "$candidate.log"
+  die "Caddy rejected the new config; $caddyfile is unchanged."
+fi
+cat -- "$candidate" >"$caddyfile"
+rm -f -- "$candidate" "$candidate.log"
+say "    backup: $backup"
+
+say "4/4 Restarting Caddy"
+if ! systemctl restart caddy || ! systemctl is-active --quiet caddy; then
+  cat -- "$backup" >"$caddyfile"
+  systemctl restart caddy || true
+  die "Caddy did not start; restored $backup. See: journalctl -u caddy -n 50"
+fi
+say "Done. Caddy now serves https://$host and https://*.$host (the certificate may take a minute)."
+say "Next, as your normal user: opencode pair --url https://$host"

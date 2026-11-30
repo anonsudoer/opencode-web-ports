@@ -37,7 +37,18 @@ of subdomains, so a proxied wildcard would fail.
 
 ## 3. A wildcard certificate in Caddy
 
-A wildcard certificate needs the ACME DNS challenge, so Caddy needs a plugin for your DNS provider. For Cloudflare:
+A wildcard certificate needs the ACME DNS challenge, so Caddy needs a plugin for your DNS provider.
+
+**Shortcut for Debian/Ubuntu with the `caddy` package and Cloudflare DNS:** after creating the token (step 1 below),
+run the bundled helper. It does steps 2–5, asks for the token, touches only its own marked block in the Caddyfile,
+validates before writing, and restores the previous Caddyfile if Caddy does not restart. Re-running it updates the
+block.
+
+```sh
+sudo bash ~/.local/share/opencode-web-ports/app/scripts/setup-caddy.sh https://opencode.example.com 4097
+```
+
+By hand, for Cloudflare:
 
 1. Create an API token with **Zone → Zone → Read** and **Zone → DNS → Edit** for your domain.
 2. Install a Caddy build with the plugin. On Debian or Ubuntu with the `caddy` package, Caddy's documented way keeps
