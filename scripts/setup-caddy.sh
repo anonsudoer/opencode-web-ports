@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # One-time root setup for public access: Caddy (Debian/Ubuntu `caddy` package) with a wildcard certificate from a
-# Cloudflare-hosted domain. Safe to re-run: it replaces only its own marked block in the Caddyfile.
+# Cloudflare-hosted domain. Safe to re-run: it replaces only its own block for that host, so several users on one
+# server each get their own host and block.
 #   sudo bash setup-caddy.sh https://opencode.example.com [companion port, default 4097]
 # Steps: install Caddy's Cloudflare DNS build (Caddy's documented dpkg-divert method), store the API token root-only,
 # add one site block, validate it, restart Caddy, and roll the Caddyfile back if Caddy does not come up.
@@ -62,9 +63,19 @@ backup=$caddyfile.bak-web-ports-$(date +%Y%m%d-%H%M%S)
 cp -p -- "$caddyfile" "$backup"
 candidate=$(mktemp /etc/caddy/.Caddyfile.web-ports.XXXXXX)
 {
-  awk '/^# BEGIN opencode-web-ports$/ { skip = 1 } !skip { print } /^# END opencode-web-ports$/ { skip = 0 }' "$backup"
-  printf '# BEGIN opencode-web-ports\n%s, *.%s {\n\ttls {\n\t\tdns cloudflare {env.CF_API_TOKEN}\n\t}\n\treverse_proxy 127.0.0.1:%s\n}\n# END opencode-web-ports\n' \
-    "$host" "$host" "$port"
+  # Drop only this host's block. Blocks are marked per host; an older unnamed block belongs to its site's first name.
+  awk -v host="$host" '
+    /^# BEGIN opencode-web-ports( |$)/ { inblock = 1; buf = $0 "\n"; owner = $4; next }
+    inblock {
+      buf = buf $0 "\n"
+      if (owner == "" && /\{$/) { split($1, name, ","); owner = name[1] }
+      if (/^# END opencode-web-ports( |$)/) { inblock = 0; if (owner != host) printf "%s", buf }
+      next
+    }
+    { print }
+    END { if (inblock) printf "%s", buf }' "$backup"
+  printf '# BEGIN opencode-web-ports %s\n%s, *.%s {\n\ttls {\n\t\tdns cloudflare {env.CF_API_TOKEN}\n\t}\n\treverse_proxy 127.0.0.1:%s\n}\n# END opencode-web-ports %s\n' \
+    "$host" "$host" "$host" "$port" "$host"
 } >"$candidate"
 if ! (set -a && . "$env_file" && caddy validate --adapter caddyfile --config "$candidate") >"$candidate.log" 2>&1; then
   stored=$(sed -n 's/^CF_API_TOKEN=//p' "$env_file")

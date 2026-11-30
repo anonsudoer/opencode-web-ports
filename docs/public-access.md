@@ -107,6 +107,17 @@ Scan the printed QR code or open the link on the phone. Then open a session, ope
 a phone) and choose **Ports**. Sign in before adding the page to the home screen: an installed web app keeps its own
 cookies.
 
+## Several users on one server
+
+Give each Linux user their own OpenCode (`opencode service start` as that user), their own Web Ports and their own
+host outside the others' wildcards, for example `alice.example.com` and `bob.example.com`. Install each with
+`WEBVIEW_PUBLIC_URL`, a distinct `WEBVIEW_PORT` and, for tidiness, a distinct `WEBVIEW_ALLOWED_PORTS` range, then run
+`setup-caddy.sh` once per host: it keeps one block per host. Enable lingering (`loginctl enable-linger <user>`).
+
+Users share the loopback network: anything one user runs can connect to another's `127.0.0.1` ports. Each OpenCode is
+protected by its own sign-in, and the port allowlist is not a boundary between users. Use separate machines or VMs for
+people you do not trust.
+
 ## What changes in public mode
 
 - The companion answers only for the public host, live app subdomains and loopback names; anything else, including a
