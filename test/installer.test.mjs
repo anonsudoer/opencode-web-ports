@@ -540,8 +540,24 @@ test(
     assert.equal(parseEnv(changed).WEBVIEW_PUBLIC_URL, "https://ports.example.test")
     assert.equal(changed.match(/^WEBVIEW_PUBLIC_URL=/gm).length, 1)
 
+    // Sibling app hosts: an alias host is required, and the pair is checked together before anything changes.
+    f.env.WEBVIEW_APP_HOSTS = "sibling"
+    f.env.WEBVIEW_PUBLIC_URL = "https://my-k1.ports.example.test"
+    await assert.rejects(f.run(), /WEBVIEW_APP_HOSTS=sibling/)
+    assert.equal(parseEnv(await readFile(config, "utf8")).WEBVIEW_APP_HOSTS, undefined)
+    f.env.WEBVIEW_PUBLIC_URL = "https://k1.ports.example.test"
+    const sibling = await f.run()
+    const saved = parseEnv(await readFile(config, "utf8"))
+    assert.equal(saved.WEBVIEW_APP_HOSTS, "sibling")
+    assert.equal(saved.WEBVIEW_PUBLIC_URL, "https://k1.ports.example.test")
+    assert.match(sibling.stdout, /apps open on \*-k1\.ports\.example\.test/)
+    assert.match(sibling.stdout, /setup-caddy\.sh --sibling https:\/\/k1\.ports\.example\.test \d+/)
+    f.env.WEBVIEW_APP_HOSTS = ""
+
     f.env.WEBVIEW_PUBLIC_URL = ""
     assert.match((await f.run()).stdout, /ssh -N -L/)
-    assert.equal(parseEnv(await readFile(config, "utf8")).WEBVIEW_PUBLIC_URL, undefined)
+    const removed = parseEnv(await readFile(config, "utf8"))
+    assert.equal(removed.WEBVIEW_PUBLIC_URL, undefined)
+    assert.equal(removed.WEBVIEW_APP_HOSTS, undefined)
   },
 )

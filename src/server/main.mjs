@@ -41,6 +41,7 @@ async function refresh() {
     httpsTargets: env.WEBVIEW_HTTPS_TARGETS,
     settingsFile,
     publicUrl: env.WEBVIEW_PUBLIC_URL,
+    appHosts: env.WEBVIEW_APP_HOSTS,
   })
   await new Promise((resolve, reject) => {
     server.once("error", reject)

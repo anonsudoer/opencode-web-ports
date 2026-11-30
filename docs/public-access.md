@@ -109,14 +109,33 @@ cookies.
 
 ## Several users on one server
 
-Give each Linux user their own OpenCode (`opencode service start` as that user), their own Web Ports and their own
-host outside the others' wildcards, for example `alice.example.com` and `bob.example.com`. Install each with
-`WEBVIEW_PUBLIC_URL`, a distinct `WEBVIEW_PORT` and, for tidiness, a distinct `WEBVIEW_ALLOWED_PORTS` range, then run
-`setup-caddy.sh` once per host: it keeps one block per host. Enable lingering (`loginctl enable-linger <user>`).
+Give each Linux user their own OpenCode (`opencode service start` as that user) and their own Web Ports on a distinct
+`WEBVIEW_PORT`, and enable lingering (`loginctl enable-linger <user>`). Then pick one of two layouts.
 
-Users share the loopback network: anything one user runs can connect to another's `127.0.0.1` ports. Each OpenCode is
-protected by its own sign-in, and the port allowlist is not a boundary between users. Use separate machines or VMs for
-people you do not trust.
+**One DNS record for everyone (recommended).** Each user gets an alias under one shared name, and apps open next to it:
+`k1.opencode.example.com` with apps on `*-k1.opencode.example.com`. The single `*.opencode.example.com` record and
+certificate cover every user, so adding one needs no DNS change.
+
+```sh
+# as each user, with their own alias and port
+curl -fsSL https://raw.githubusercontent.com/anonsudoer/opencode-web-ports/main/install.sh |
+  WEBVIEW_PUBLIC_URL=https://k1.opencode.example.com WEBVIEW_APP_HOSTS=sibling WEBVIEW_PORT=4098 bash
+# then once per user, as root
+sudo bash /home/<user>/.local/share/opencode-web-ports/app/scripts/setup-caddy.sh --sibling https://k1.opencode.example.com 4098
+```
+
+Aliases are 1-20 letters or digits without a hyphen. Make them random (`openssl rand -hex 3`), not the Linux user
+name or a hash of it: hostnames are visible to networks and in browser history, and this repository is public, so
+anything derived from a name can be recomputed. An alias hides who is behind a host; it is not access control. The
+script keeps one shared Caddy block that routes each alias and its apps to that user's port and drops every other
+name; it replaces an existing one-user block for `opencode.example.com`.
+
+**One host per user.** `alice.example.com` and `bob.example.com`, each with its own two DNS records, installed without
+`WEBVIEW_APP_HOSTS` and set up with `setup-caddy.sh` (no `--sibling`) once per host.
+
+Either way, users share the loopback network: anything one user runs can connect to another's `127.0.0.1` ports. Each
+OpenCode is protected by its own sign-in, and the port allowlist (`WEBVIEW_ALLOWED_PORTS`) is not a boundary between
+users. Use separate machines or VMs for people you do not trust.
 
 ## What changes in public mode
 

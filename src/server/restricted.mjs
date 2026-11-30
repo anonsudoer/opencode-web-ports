@@ -59,14 +59,14 @@ export function createRestricted({ policy, tokenTTL, site }) {
   return {
     handles: (req) => labelPattern.test(site.appLabel(req) ?? ""),
 
-    /** Issues a ticket and returns its app URL: the caller's UI origin with an r<ticket> label prepended. */
-    open(destination, base, parent) {
+    /** Issues a ticket and returns its app URL: r<ticket> plus the caller's app-host suffix. */
+    open(destination, base, suffix) {
       for (const [id, ticket] of tickets) if (ticket.expires <= Date.now()) revokeTicket(id)
       if (tickets.size >= maxTickets) revokeTicket(tickets.keys().next().value)
       const id = randomBytes(16).toString("hex")
       tickets.set(id, { ...targets.get(destination), expires: Date.now() + tokenTTL })
       const url = new URL(destination.path, base)
-      url.hostname = `r${id}.${parent}`
+      url.hostname = `r${id}${suffix}`
       return url.href
     },
 

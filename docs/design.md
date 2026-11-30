@@ -98,6 +98,9 @@ frontend, or the OpenCode passthrough.
   deny all; existing config and saved settings win over this default. Backend/companion exclusions remain unconditional.
 - Restricted and trusted are separate modules because their guarantees differ; only plumbing is shared.
 - Apps get their own hosts, so their code runs unmodified; there is no HTML or JavaScript rewriting.
+- App hosts are `<label>` plus a suffix: `.<UI host>` by default, or `-<UI host>` with `WEBVIEW_APP_HOSTS=sibling`, so
+  several users share one wildcard record and certificate. Aliases have no hyphen, so no alias's app host can be read
+  as another alias's UI host, by Web Ports or by the proxy. Aliases hide identity only; access control is the sign-in.
 - The panel imports upstream's internal `TextInput`, so it only builds against the pinned commit. This is not a
   supported OpenCode plugin and must not be advertised as one.
 - Releases ship one archive with dependencies included, so installing needs neither git nor npm.

@@ -83,6 +83,7 @@ export function createWebview({
   authCheck,
   tokenTTL = 3600000,
   publicUrl,
+  appHosts,
   frontend = fileURLToPath(new URL("../../frontend", import.meta.url)),
 } = {}) {
   const backend = new URL(upstream)
@@ -94,7 +95,7 @@ export function createWebview({
   ) {
     throw new Error("Upstream must be a credential-free loopback HTTP OpenCode server")
   }
-  const site = createSite(publicUrl)
+  const site = createSite(publicUrl, appHosts)
   // Behind a public reverse proxy, also keep Caddy's unauthenticated admin API (2019) out of reach.
   const reservedPorts = () => [Number(backend.port || 80), server.address()?.port, ...(site.public ? [2019] : [])]
   const policy = createPolicy({ file: settingsFile, defaults: { ports, httpsTargets }, deniedPorts: reservedPorts })
@@ -165,11 +166,7 @@ export function createWebview({
     const ui = site.uiSite(req)
     if (!ui) return json(res, 409, { error: "Open apps from localhost or the configured public URL." })
     const mode = policy.get().mode
-    const url = (mode === "trusted" ? trusted : restricted).open(
-      destination,
-      new URL(site.origin(req)),
-      ui.suffix.slice(1),
-    )
+    const url = (mode === "trusted" ? trusted : restricted).open(destination, new URL(site.origin(req)), ui.suffix)
     json(res, 200, { url, mode })
   }
 

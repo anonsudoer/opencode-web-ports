@@ -1,6 +1,8 @@
 # Unreleased
 
 - Subdomains that are not a live app link now get `421` instead of OpenCode, on both public and loopback hosts.
+- Several users on one server under one DNS record: `WEBVIEW_APP_HOSTS=sibling` with an alias host such as
+  `https://k1.opencode.example.com` opens apps on `*-k1.opencode.example.com`; `setup-caddy.sh --sibling` routes each alias.
 - `setup-caddy.sh` keeps one Caddyfile block per host, so several users on one server can each have a public host.
 - `setup-caddy.sh` refuses a cut-off token at the prompt, forgets a token Caddy rejects, and keeps it out of errors.
 

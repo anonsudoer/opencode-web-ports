@@ -92,11 +92,11 @@ export function createTrusted({ policy, tokenTTL, site }) {
     handles: (req) => labelPattern.test(site.appLabel(req) ?? ""),
 
     /** Issues a one-time grant for a policy destination and returns its connect URL on the caller's port. */
-    open(destination, base, parent) {
+    open(destination, base, suffix) {
       // Stable per target, so the app keeps its browser storage across grants.
       const key = `${destination.protocol}//${destination.hostname}:${destination.port}`
       const label = `p${destination.port}-${createHash("sha256").update(key).digest("hex").slice(0, 12)}`
-      const host = `${label}.${parent}`
+      const host = `${label}${suffix}`
       if (!origins.has(host)) origins.set(host, targets.get(destination))
       for (const [code, grant] of grants) if (grant.expires < Date.now()) grants.delete(code)
       const code = randomBytes(32).toString("hex")

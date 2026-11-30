@@ -65,12 +65,15 @@ let text =
   Object.entries(config)
     .map(([key, value]) => `${key}=${quote(value)}\n`)
     .join("")
-// The public URL is the one setting an install command may change on an existing install; empty removes it.
-if (process.env.WEBVIEW_PUBLIC_URL !== undefined) {
-  const value = process.env.WEBVIEW_PUBLIC_URL
-  parsePublicUrl(value)
-  text = text.replace(/^WEBVIEW_PUBLIC_URL=.*\n?/gm, "")
-  if (value) text += `${text.endsWith("\n") || !text ? "" : "\n"}WEBVIEW_PUBLIC_URL=${quote(value)}\n`
+// The public URL and its app-host layout are the settings an install command may change on an existing install;
+// an empty value removes one. The resulting pair is validated together before anything is replaced.
+for (const key of ["WEBVIEW_PUBLIC_URL", "WEBVIEW_APP_HOSTS"]) {
+  const value = process.env[key]
+  if (value === undefined) continue
+  text = text.replace(new RegExp(`^${key}=.*\\n?`, "gm"), "")
+  if (value) text += `${text.endsWith("\n") || !text ? "" : "\n"}${key}=${quote(value)}\n`
 }
+const final = parseEnv(text)
+parsePublicUrl(final.WEBVIEW_PUBLIC_URL, final.WEBVIEW_APP_HOSTS)
 await writeFile(destination, text, { mode: 0o600 })
 process.stdout.write(String(port))

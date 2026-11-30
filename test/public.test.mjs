@@ -20,7 +20,16 @@ test("WEBVIEW_PUBLIC_URL accepts only an https origin on a DNS name", () => {
     assert.throws(() => parsePublicUrl(bad), /WEBVIEW_PUBLIC_URL/)
 })
 
-async function fixture(t) {
+test("WEBVIEW_APP_HOSTS=sibling needs an alias host: 1-20 letters or digits under a two-label domain", () => {
+  assert.equal(parsePublicUrl("https://k1.opencode.example.test", "sibling").suffix, "-k1.opencode.example.test")
+  assert.equal(parsePublicUrl("https://k1.opencode.example.test", "subdomain").suffix, ".k1.opencode.example.test")
+  for (const bad of ["my-k1.opencode.example.test", "a".repeat(21) + ".example.test", "k1.test"])
+    assert.throws(() => parsePublicUrl(`https://${bad}`, "sibling"), /WEBVIEW_APP_HOSTS=sibling/)
+  assert.throws(() => parsePublicUrl(`https://${ui}`, "flat"), /WEBVIEW_APP_HOSTS must be/)
+  assert.throws(() => parsePublicUrl(undefined, "flat"), /WEBVIEW_APP_HOSTS must be/)
+})
+
+async function fixture(t, { ui = "opencode.example.test", appHosts } = {}) {
   const app = http.createServer((req, res) => {
     if (req.url === "/go") {
       res.writeHead(302, { location: `http://127.0.0.1:${app.address().port}/landed` })
@@ -41,6 +50,7 @@ async function fixture(t) {
     upstream: `http://127.0.0.1:${backend.address().port}`,
     ports: "1-65535",
     publicUrl: `https://${ui}`,
+    appHosts,
     frontend: false,
     authCheck: (req) => req.headers.authorization === "Bearer dummy-operator",
   })
@@ -76,7 +86,7 @@ async function fixture(t) {
       },
       body: data && JSON.stringify(data),
     })
-  return { app, gateway, request, control, appPort: app.address().port }
+  return { app, gateway, request, control, appPort: app.address().port, ui }
 }
 
 test("public mode: app links use https under the public host; foreign hosts and origins are refused", async (t) => {
@@ -138,4 +148,38 @@ test("public mode: trusted sessions use a Secure __Host- cookie; OpenCode's cook
   assert.match(publicPage.headers["set-cookie"][0], /; Secure$/)
   const localPage = await f.request("localhost:4097", "/api/info")
   assert.doesNotMatch(localPage.headers["set-cookie"][0], /Secure/)
+})
+
+test("sibling app hosts: apps open next to the alias host, and nothing else under the parent reaches OpenCode", async (t) => {
+  const alias = "k1.opencode.example.test"
+  const f = await fixture(t, { ui: alias, appHosts: "sibling" })
+  const escaped = alias.replaceAll(".", "\\.")
+  const opened = await f.control("open", { address: `${f.appPort}/go` })
+  assert.equal(opened.status, 200)
+  const url = new URL(JSON.parse(opened.text).url)
+  assert.match(url.hostname, new RegExp(`^r[a-f0-9]{32}-${escaped}$`))
+  assert.equal((await f.request(url.host, "/go")).headers.location, `https://${url.host}/landed`)
+  assert.equal((await f.request(url.host, "/")).text, "dummy app")
+
+  const id = url.hostname.slice(1, 33)
+  for (const stray of [
+    `zzz-${alias}`,
+    "k2.opencode.example.test",
+    `r${id}-k2.opencode.example.test`,
+    `r${id}.${alias}`,
+    "opencode.example.test",
+  ])
+    assert.equal((await f.request(stray, "/api/info")).status, 421, `${stray} must not reach OpenCode or the app`)
+
+  assert.equal(
+    (await f.control("settings", { mode: "trusted", ports: String(f.appPort), httpsTargets: "" })).status,
+    200,
+  )
+  const trustedUrl = new URL(JSON.parse((await f.control("open", { port: f.appPort })).text).url)
+  assert.match(trustedUrl.hostname, new RegExp(`^p${f.appPort}-[a-f0-9]{12}-${escaped}$`))
+  const redeemed = await f.request(trustedUrl.host, trustedUrl.pathname + trustedUrl.search)
+  assert.equal(redeemed.status, 303)
+  const session = redeemed.headers["set-cookie"][0].split(";")[0]
+  assert.match(session, /^__Host-wv_access=/)
+  assert.equal((await f.request(trustedUrl.host, "/", { headers: { cookie: session } })).text, "dummy app")
 })
