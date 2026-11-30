@@ -1,4 +1,4 @@
-# Unreleased
+# 0.1.0-alpha.7
 
 - Subdomains that are not a live app link now get `421` instead of OpenCode, on both public and loopback hosts.
 - Several users on one server under one DNS record: `WEBVIEW_APP_HOSTS=sibling` with an alias host such as

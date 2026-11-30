@@ -1,6 +1,6 @@
 {
   "name": "opencode-web-ports",
-  "version": "0.1.0-alpha.6",
+  "version": "0.1.0-alpha.7",
   "description": "Loopback-only ports launcher and Web companion for OpenCode 2.2.7",
   "license": "MIT",
   "repository": "github:anonsudoer/opencode-web-ports",
