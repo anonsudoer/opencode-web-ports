@@ -79,7 +79,8 @@ frontend, or the OpenCode passthrough.
 1. Apps are reached only over HTTP(S) on `127.0.0.1`. Hostnames in addresses set `Host` and TLS SNI, never the
    destination. Certificates are always verified.
 2. Listing ports, changing settings and opening apps require a signed-in OpenCode caller. The policy is shared by all
-   users of that OpenCode server.
+   users of that OpenCode server. The panel sends OpenCode Web's own password or token, if it has one, only when the
+   session's server is this page's origin; otherwise the session cookie signs the request in.
 3. The backend and companion ports are never allowed, even inside an allowed range.
 4. OpenCode cookies and authorization never reach an app. Restricted apps receive no browser credentials at all.
 5. Restricted apps run in a CSP sandbox with an opaque origin and cannot reach OpenCode. Trusted apps keep their own
