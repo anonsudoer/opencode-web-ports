@@ -1,3 +1,8 @@
+# Unreleased
+
+- Fix "Sign into OpenCode first" in the panel while OpenCode itself works: the panel now sends the password or pairing
+  token that OpenCode Web uses when it has no session cookie, which is always the case with an OpenCode 2.6.7 backend.
+
 # 0.1.0-alpha.7
 
 - Subdomains that are not a live app link now get `421` instead of OpenCode, on both public and loopback hosts.

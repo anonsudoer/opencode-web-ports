@@ -25,6 +25,26 @@ function sessionCookie() {
   return { name: "opencode_session_4097", value, url: base }
 }
 
+/** Starts a session (the side region exists only for a real one) and opens its Ports panel. */
+async function openPorts(page) {
+  // An early click can land before the app router is ready, so retry until it navigates.
+  await retry(async () => {
+    await page.getByRole("button", { name: "New session", exact: true }).click()
+    await page.waitForURL(/new-session/, { timeout: 3000 })
+  })
+  await page.locator("[contenteditable=true], textarea").first().click()
+  await page.keyboard.type("hello")
+  // The offline model failure afterwards is expected.
+  await page.keyboard.press("Enter")
+  await page.waitForURL(/\/session\//)
+  await page.getByRole("button", { name: "Toggle review" }).click()
+  // The side region opens on upstream's "New tab" launcher view; Ports is one of its rows.
+  await page.getByRole("button", { name: "Ports", exact: true }).click()
+  const panel = page.locator(".wv-panel").filter({ has: page.getByRole("heading", { name: "Server ports" }) })
+  await panel.waitFor()
+  return panel
+}
+
 test("Ports panel in the pinned OpenCode Web build", async (t) => {
   const browser = await chromium.launch()
   t.after(() => browser.close())
@@ -38,22 +58,8 @@ test("Ports panel in the pinned OpenCode Web build", async (t) => {
     if (subtest.passed === false) await page.screenshot({ path: `${shots}/failure.png` })
   })
 
-  // The side region exists only for a real session; the offline model failure afterwards is expected.
   await page.goto(base)
-  // An early click can land before the app router is ready, so retry until it navigates.
-  await retry(async () => {
-    await page.getByRole("button", { name: "New session" }).click()
-    await page.waitForURL(/new-session/, { timeout: 3000 })
-  })
-  await page.locator("[contenteditable=true], textarea").first().click()
-  await page.keyboard.type("hello")
-  await page.keyboard.press("Enter")
-  await page.waitForURL(/\/session\//)
-  await page.getByRole("button", { name: "Toggle review" }).click()
-  // The side region opens on upstream's "New tab" launcher view; Ports is one of its rows.
-  await page.getByRole("button", { name: "Ports", exact: true }).click()
-  const panel = page.locator(".wv-panel").filter({ has: page.getByRole("heading", { name: "Server ports" }) })
-  await panel.waitFor()
+  const panel = await openPorts(page)
   const row = (port) => panel.getByRole("listitem", { name: `Port ${port}`, exact: true })
 
   await t.test("web apps are listed first; blocked, reserved and other services are labeled", async () => {
@@ -161,4 +167,43 @@ test("Ports panel in the pinned OpenCode Web build", async (t) => {
   })
 
   assert.deepEqual(errors, [])
+})
+
+test("the panel signs in with a password when there is no session cookie", async (t) => {
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const context = await browser.newContext({ viewport: { width: 1400, height: 900 } })
+  const page = await context.newPage()
+  t.afterEach(async (subtest) => {
+    if (subtest.passed === false) await page.screenshot({ path: `${shots}/failure-password.png` })
+  })
+  const token = Buffer.from(`opencode:${process.env.OPENCODE_PASSWORD}`).toString("base64")
+  await page.goto(`${base}/?auth_token=${encodeURIComponent(token)}`)
+  const panel = await openPorts(page)
+  // Only the session cookie is HttpOnly; the locale cookie does not matter here.
+  assert.deepEqual(
+    (await context.cookies()).filter((cookie) => cookie.httpOnly),
+    [],
+  )
+
+  await t.test("listing ports and opening an app", async () => {
+    const row = panel.getByRole("listitem", { name: "Port 18080", exact: true })
+    await row.getByText("HTTP", { exact: true }).waitFor()
+    const [tab] = await Promise.all([
+      context.waitForEvent("page"),
+      row.getByRole("button", { name: "Open", exact: true }).click(),
+    ])
+    await tab.getByText("Fetched from the demo API").waitFor()
+    await tab.close()
+  })
+
+  await t.test("reading and saving settings", async () => {
+    await panel.getByRole("button", { name: "Ports settings" }).click()
+    const settings = page.locator(".wv-panel").filter({ has: page.getByRole("heading", { name: "Ports settings" }) })
+    const ports = settings.getByRole("textbox", { name: "Allowed ports or ranges" })
+    await ports.waitFor()
+    await page.waitForFunction((input) => /18080/.test(input.value), await ports.elementHandle())
+    await settings.getByRole("button", { name: "Save settings" }).click()
+    await settings.getByText("Saved. Reopen app tabs to apply.").waitFor()
+  })
 })

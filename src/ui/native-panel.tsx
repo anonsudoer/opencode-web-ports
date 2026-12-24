@@ -3,7 +3,7 @@
 // policy. All data comes from the companion's same-origin API under /__remote_webview/ (src/server).
 import { For, Show, onCleanup, onMount } from "solid-js"
 import { createStore } from "solid-js/store"
-import { MenuItem, Panel, Plugin, Style, type PanelProps, type PanelTab } from "@opencode/plugin/gui"
+import { MenuItem, Panel, Plugin, Style, type PanelProps, type PanelTab, type ServerRef } from "@opencode/plugin/gui"
 import { TextInput } from "@opencode/ui/text-input"
 import panelStyles from "./native-panel.css?inline"
 
@@ -34,11 +34,22 @@ type CopyState =
   | { status: "copying" | "done"; port: number }
   | { status: "error"; message: string }
 
+/**
+ * The sign-in header OpenCode Web itself sends when it holds a password or a pairing token instead of the session
+ * cookie. Only for the server behind this page: another server's password must never reach this companion.
+ */
+function authorization(server: ServerRef): Record<string, string> {
+  if (!server.password || URL.parse(server.url)?.origin !== location.origin) return {}
+  const bytes = new TextEncoder().encode(`opencode:${server.password}`)
+  return { authorization: `Basic ${btoa(String.fromCharCode(...bytes))}` }
+}
+
 /** Calls the companion API. Resolves with the JSON body; rejects with the server's error message, if any. */
-async function api<T>(path: string, signal: AbortSignal, body?: unknown): Promise<T> {
-  const post = { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }
+async function api<T>(server: ServerRef, path: string, signal: AbortSignal, body?: unknown): Promise<T> {
+  const post = body === undefined ? {} : { method: "POST", body: JSON.stringify(body) }
   const response = await fetch(`/__remote_webview/${path}`, {
-    ...(body === undefined ? {} : post),
+    ...post,
+    headers: { ...(body === undefined ? {} : { "content-type": "application/json" }), ...authorization(server) },
     signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
   })
   const data = await response.json().catch(() => ({}))
@@ -106,7 +117,7 @@ export default Plugin.define({
     const key = (id: string) => `${ctx.id}:${id}`
     const refreshers = new Map<string, () => void>()
 
-    function Settings() {
+    function Settings(props: PanelProps) {
       const [form, setForm] = createStore({
         mode: "restricted",
         ports: "",
@@ -121,6 +132,7 @@ export default Plugin.define({
         const body = save ? { mode: form.mode, ports: form.ports, httpsTargets: form.httpsTargets } : undefined
         try {
           const data = await api<{ mode: Mode; ports: string; httpsTargets: string }>(
+            props.session.server,
             "settings",
             controller.signal,
             body,
@@ -214,7 +226,7 @@ export default Plugin.define({
 
     function View(props: PanelProps) {
       return (
-        <Show when={props.tab.id !== "settings"} fallback={<Settings />}>
+        <Show when={props.tab.id !== "settings"} fallback={<Settings {...props} />}>
           <Show keyed when={`${props.session.key}/${props.tab.id}`}>
             {(_identity) => <Content {...props} />}
           </Show>
@@ -251,7 +263,9 @@ export default Plugin.define({
         }
         setStore({ address, launch: { status: "loading" } })
         try {
-          const { url } = await api<{ url: string }>("open", controller.signal, { address: address.trim() })
+          const { url } = await api<{ url: string }>(props.session.server, "open", controller.signal, {
+            address: address.trim(),
+          })
           if (popup && !popup.closed) {
             popup.location.replace(url)
             setStore("launch", { status: "opened" })
@@ -267,7 +281,11 @@ export default Plugin.define({
         if (store.discovery.status === "loading" || controller.signal.aborted) return
         setStore("discovery", { status: "loading" })
         try {
-          const data = await api<{ listeners: Listener[]; mode: Mode }>("listeners", controller.signal)
+          const data = await api<{ listeners: Listener[]; mode: Mode }>(
+            props.session.server,
+            "listeners",
+            controller.signal,
+          )
           setStore("discovery", { status: "ready", ...data })
         } catch (error) {
           if (!controller.signal.aborted)

@@ -107,7 +107,9 @@ run `bash install.sh --uninstall` from a checkout. OpenCode is not affected.
 
 - **No Ports entry:** you opened the backend's address (for example a link from plain `opencode pair`) instead of
   the companion's, or a stock OpenCode service worker is still cached; reload once.
-- **401 "Sign into OpenCode first":** sign in through the companion address, not the backend's.
+- **401 "Sign into OpenCode first":** sign in through the companion address, not the backend's. If chat works
+  there and only the panel says this, upgrade Web Ports: older panels sent only the session cookie, which newer OpenCode
+  backends no longer set.
 - **"Port is not allowed":** allow it in Ports settings. The OpenCode backend and companion ports are always blocked.
 - **App link opens nothing:** `*.wv.localhost` must resolve to your machine (Chromium does this), and you must use the
   companion port. App links require `localhost`, `127.0.0.1` or `[::1]` as the OpenCode address.
